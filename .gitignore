@@ -1,0 +1,8 @@
+.DS_Store
+.claude/
+*.rbxl
+*.rbxlx.lock
+*.rbxl.lock
+
+# Rojo build output
+build/
