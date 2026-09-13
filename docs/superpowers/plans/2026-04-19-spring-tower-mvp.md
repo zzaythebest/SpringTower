@@ -288,7 +288,7 @@ git commit -m "feat: add shared Constants module"
 
 ## Task 4: RemoteEvents module
 
-Idempotent RemoteEvent creation in ReplicatedStorage, exposed as a typed table for use by server and client. Idempotence matters because this module may be required from multiple scripts.
+Idempotent RemoteEvent creation in ReplicatedStorage, exposed as a typed table for use by server and client. Idempotence matters because this module may be required from multiple server scripts. The client must never create the events itself: a client-created RemoteEvent is local-only and never receives server fires, so on the client the module waits for the server-created instance to replicate instead.
 
 **Files:**
 - Create: `src/ReplicatedStorage/Shared/RemoteEvents.luau`
@@ -299,8 +299,18 @@ Create file `src/ReplicatedStorage/Shared/RemoteEvents.luau`:
 ```luau
 --!strict
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
+-- Server: create the RemoteEvent if it does not already exist (idempotent across
+-- server scripts). Client: never create one -- a client-made RemoteEvent is local
+-- only and would never receive server fires -- instead wait for the server-created
+-- instance to replicate (one-time yield at module init).
 local function ensure(name: string): RemoteEvent
+    if RunService:IsClient() then
+        local replicated = ReplicatedStorage:WaitForChild(name)
+        assert(replicated:IsA("RemoteEvent"), `ReplicatedStorage.{name} is not a RemoteEvent`)
+        return replicated
+    end
     local existing = ReplicatedStorage:FindFirstChild(name)
     if existing and existing:IsA("RemoteEvent") then
         return existing
