@@ -1,6 +1,5 @@
 {
   "className": "Model",
-  "name": "SpawnBase",
   "children": [
     {
       "className": "Part",

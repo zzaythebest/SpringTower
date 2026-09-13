@@ -126,7 +126,7 @@ function ChunkGenerator.tick(leaderY: number, lowestY: number)
     end
 
     local cleanupThresholdY = lowestY - Constants.CLEANUP_DISTANCE
-    for idx, folder in activeChunks do
+    for idx in activeChunks do
         local chunkTopY = (idx + 1) * Constants.CHUNK_HEIGHT
         if chunkTopY < cleanupThresholdY then
             destroyChunk(idx)

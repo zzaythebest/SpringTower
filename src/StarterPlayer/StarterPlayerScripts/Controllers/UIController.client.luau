@@ -75,6 +75,7 @@ RemoteEvents.RoundStateChanged.OnClientEvent:Connect(function(state: string, tRe
     timeRemaining = tRemaining
     if state == "Waiting" then
         rankings = {}
+        myMaxHeight = 0
         refreshBoard()
     end
 end)
