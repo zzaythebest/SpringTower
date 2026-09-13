@@ -29,6 +29,17 @@
         "OutdoorAmbient": [0.5, 0.6, 0.75],
         "ClockTime": 14,
         "GeographicLatitude": 41
+      },
+      "FantasySkyAtmosphere": {
+        "$className": "Atmosphere",
+        "$properties": {
+          "Density": 0.35,
+          "Offset": 0.15,
+          "Color": [0.78, 0.82, 0.92],
+          "Decay": [0.35, 0.42, 0.58],
+          "Glare": 0.5,
+          "Haze": 0.7
+        }
       }
     }
   }
