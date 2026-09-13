@@ -41,10 +41,6 @@ RunService.Heartbeat:Connect(function()
 
     local playing = RoundManager.getState() == "Playing"
 
-    -- The kill plane runs in every round state so a player who walks off the
-    -- platform during Waiting/Countdown/Ending is returned to the base rather
-    -- than falling until Roblox destroys the character at
-    -- FallenPartsDestroyHeight. Scoring only happens while Playing.
     for _, player in Players:GetPlayers() do
         local character = player.Character
         if character then
