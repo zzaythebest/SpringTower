@@ -1,0 +1,35 @@
+{
+  "name": "spring-tower",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$path": "src/ReplicatedStorage"
+    },
+    "ServerScriptService": {
+      "$path": "src/ServerScriptService"
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$path": "src/StarterPlayer/StarterPlayerScripts"
+      }
+    },
+    "StarterGui": {
+      "$path": "src/StarterGui"
+    },
+    "Workspace": {
+      "$path": "src/Workspace",
+      "$properties": {
+        "Gravity": 100
+      }
+    },
+    "Lighting": {
+      "$properties": {
+        "Ambient": [0.45, 0.55, 0.7],
+        "OutdoorAmbient": [0.5, 0.6, 0.75],
+        "ClockTime": 14,
+        "GeographicLatitude": 41
+      }
+    }
+  }
+}
