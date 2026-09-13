@@ -66,10 +66,6 @@ local function enterPlaying()
     broadcastState()
 end
 
--- Broadcast every max that improved since the last flush and mirror it into
--- leaderstats. Main.server calls this on the HEIGHT_FLUSH_INTERVAL cadence;
--- enterEnding calls it once more so a max set in the final interval reaches
--- the "Max:" label and leaderstats, not only the RoundEnded results board.
 local function flushHeights()
     for userId, maxH in ScoreTracker.flushDirty() do
         RemoteEvents.PlayerHeightUpdated:FireAllClients(userId, maxH)
@@ -133,8 +129,8 @@ local function onPlayerRemoving(player: Player)
     ScoreTracker.unregister(player.UserId)
 end
 
--- Public so height updates can reach leaderstats without coupling the caller
--- to ScoreTracker internals; flushHeights is the only caller in the MVP.
+-- Exposed so Main.server can push height updates into leaderstats without
+-- coupling it to ScoreTracker internals.
 function RoundManager.updateLeaderstats(userId: number, maxHeight: number)
     local player = Players:GetPlayerByUserId(userId)
     if not player then return end
