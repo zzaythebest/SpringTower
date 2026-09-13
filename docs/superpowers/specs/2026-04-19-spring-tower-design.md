@@ -139,6 +139,7 @@ Edge cases:
 - **Spring visual:** oversized Parts with `Material.Neon` so they read well from far away. (Color gradient by altitude is a post-MVP nice-to-have.)
 - **Determinism:** round start creates `Random.new(seed)` where `seed = os.time()`. All players see the same world.
 - **Cleanup:** any chunk whose top-Y is more than 500 studs below the lowest active player is destroyed to bound memory.
+- **Re-creation on demand:** cleanup is not permanent. On every tick, before cleanup, any missing chunk from the chunk containing the lowest active player up through the topmost generated chunk is re-created. Layouts are deterministic per `(seed, chunkIndex)`, so a re-created chunk is identical to the original. This is required because players drop back below cleaned-up chunks routinely: a kill-plane respawn, a missed spring landing on the spawn platform, or a mid-round join all put a player at the base, where a single bounce gains at most ~112 studs and a missing chunk is 100 studs tall. Without re-creation such a player is stuck for the rest of the round and, as the new lowest player, freezes cleanup for everyone else. Re-creation starts at the lowest player's own chunk (not 500 studs below it), so there is a hysteresis band and cleanup never destroys a chunk that was just re-created.
 
 Open implementation item:
 - `StreamingEnabled` interaction needs testing. If distant chunks aren't replicating to clients, either disable streaming or raise `StreamingTargetRadius` enough to cover 1000+ studs above the player.

@@ -80,6 +80,25 @@ function ChunkGenerator.tick(leaderY: number, lowestY: number)
         topY = (topChunkIndex + 1) * Constants.CHUNK_HEIGHT
     end
 
+    -- Re-create any chunk that cleanup previously destroyed between the lowest
+    -- player and the top generated chunk. Without this, a player who respawns
+    -- at the base after a fall, or who joins mid-round, has no spring within
+    -- reach once the pack has climbed past CLEANUP_DISTANCE (a bounce gains at
+    -- most ~112 studs; a missing chunk is 100 studs tall), and as the new
+    -- lowest player they would also freeze cleanup for everyone else.
+    -- spawnChunk is idempotent and ChunkLayout is deterministic per
+    -- (seed, index), so a re-created chunk is identical to the original.
+    -- Restoring the whole range up to topChunkIndex (rather than only
+    -- PRE_GEN_DISTANCE above the lowest player) keeps content above every
+    -- player, so a leader who climbs back up is never capped by the progress
+    -- of whoever is lowest. Starting at the chunk containing lowestY, not at
+    -- lowestY - CLEANUP_DISTANCE, leaves a hysteresis band so re-creation and
+    -- cleanup never fight over the same chunk.
+    local lowIdx = math.max(0, math.floor(lowestY / Constants.CHUNK_HEIGHT))
+    for i = lowIdx, topChunkIndex do
+        spawnChunk(i)
+    end
+
     local cleanupThresholdY = lowestY - Constants.CLEANUP_DISTANCE
     for idx, folder in activeChunks do
         local chunkTopY = (idx + 1) * Constants.CHUNK_HEIGHT

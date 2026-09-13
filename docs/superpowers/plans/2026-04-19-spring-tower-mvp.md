@@ -841,7 +841,9 @@ git commit -m "feat: add SpringService with per-spring per-player debounce"
 
 ## Task 10: ChunkGenerator (Roblox integration)
 
-Uses `ChunkLayout` to compute positions, then spawns actual spring Parts via `BasicSpring.create`, parents them under a per-chunk Folder in Workspace, and registers with `SpringService`. Handles pre-gen trigger, initial batch, and cleanup.
+Uses `ChunkLayout` to compute positions, then spawns actual spring Parts via `BasicSpring.create`, parents them under a per-chunk Folder in Workspace, and registers with `SpringService`. Handles pre-gen trigger, initial batch, on-demand re-creation, and cleanup.
+
+Cleanup destroys chunks more than `CLEANUP_DISTANCE` below the lowest player. Because a player can drop back below cleaned-up chunks (kill-plane respawn to the base, landing on the spawn platform after a missed spring, or joining mid-round), `tick` must also re-create every missing chunk from the chunk containing `lowestY` up through `topChunkIndex` before running cleanup. `spawnChunk` is idempotent and `ChunkLayout` is deterministic per `(seed, index)`, so a re-created chunk is identical to the original; starting at the chunk containing `lowestY` (not `lowestY - CLEANUP_DISTANCE`) leaves a hysteresis band so cleanup and re-creation never touch the same chunk. Without this, once every player has been above `CLEANUP_DISTANCE + CHUNK_HEIGHT` at the same time, chunk 0 is gone and anyone at the base has no spring within reach (one bounce gains at most `SPRING_POWER^2 / (2 * gravity)` = 112.5 studs); they would be stuck for the rest of the round and, as the new lowest player, would also freeze cleanup for everyone else.
 
 **Files:**
 - Create: `src/ServerScriptService/Services/ChunkGenerator.luau`
@@ -930,6 +932,25 @@ function ChunkGenerator.tick(leaderY: number, lowestY: number)
     while leaderY >= (topY - Constants.PRE_GEN_DISTANCE) do
         spawnChunk(topChunkIndex + 1)
         topY = (topChunkIndex + 1) * Constants.CHUNK_HEIGHT
+    end
+
+    -- Re-create any chunk that cleanup previously destroyed between the lowest
+    -- player and the top generated chunk. Without this, a player who respawns
+    -- at the base after a fall, or who joins mid-round, has no spring within
+    -- reach once the pack has climbed past CLEANUP_DISTANCE (a bounce gains at
+    -- most ~112 studs; a missing chunk is 100 studs tall), and as the new
+    -- lowest player they would also freeze cleanup for everyone else.
+    -- spawnChunk is idempotent and ChunkLayout is deterministic per
+    -- (seed, index), so a re-created chunk is identical to the original.
+    -- Restoring the whole range up to topChunkIndex (rather than only
+    -- PRE_GEN_DISTANCE above the lowest player) keeps content above every
+    -- player, so a leader who climbs back up is never capped by the progress
+    -- of whoever is lowest. Starting at the chunk containing lowestY, not at
+    -- lowestY - CLEANUP_DISTANCE, leaves a hysteresis band so re-creation and
+    -- cleanup never fight over the same chunk.
+    local lowIdx = math.max(0, math.floor(lowestY / Constants.CHUNK_HEIGHT))
+    for i = lowIdx, topChunkIndex do
+        spawnChunk(i)
     end
 
     local cleanupThresholdY = lowestY - Constants.CLEANUP_DISTANCE
