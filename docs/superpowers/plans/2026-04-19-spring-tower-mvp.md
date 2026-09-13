@@ -813,10 +813,13 @@ function SpringService.register(spring: Part)
     spring.Touched:Connect(function(hit)
         handleTouch(spring, hit)
     end)
-    spring.AncestryChanged:Connect(function(_, parent)
-        if parent == nil then
-            lastTouchAt[spring] = nil
-        end
+    -- Destroying fires under both Immediate and Deferred SignalBehavior (an
+    -- AncestryChanged handler is dropped under Deferred because Destroy()
+    -- disconnects it before the deferred handler runs). It also fires when an
+    -- ancestor (the chunk folder) is destroyed, which is how springs leave the
+    -- tree here.
+    spring.Destroying:Connect(function()
+        lastTouchAt[spring] = nil
     end)
 end
 
