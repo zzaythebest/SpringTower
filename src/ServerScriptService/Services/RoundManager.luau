@@ -15,9 +15,12 @@ export type State = "Waiting" | "Countdown" | "Playing" | "Ending"
 local state: State = "Waiting"
 local stateEndsAt: number = 0  -- os.clock() deadline for current state
 
+local function timeRemaining(): number
+    return math.max(0, stateEndsAt - os.clock())
+end
+
 local function broadcastState()
-    local timeRemaining = math.max(0, stateEndsAt - os.clock())
-    RemoteEvents.RoundStateChanged:FireAllClients(state, timeRemaining)
+    RemoteEvents.RoundStateChanged:FireAllClients(state, timeRemaining())
 end
 
 local function playerCount(): number
@@ -96,6 +99,12 @@ end
 -- Player joins / leaves just trigger state re-evaluation on next tick.
 local function onPlayerAdded(player: Player)
     ensureLeaderstats(player)
+    -- Push the current state to the joining client: broadcastState() only
+    -- fires on transitions, and the client has no RPC to ask, so a mid-round
+    -- joiner would otherwise sit on its initial "Waiting" until the next
+    -- transition. Roblox queues RemoteEvent fires per client until
+    -- OnClientEvent is connected, so firing from PlayerAdded is safe.
+    RemoteEvents.RoundStateChanged:FireClient(player, state, timeRemaining())
     if state == "Playing" then
         ScoreTracker.register(player.UserId, Constants.SPAWN_BASE_Y)
     end
