@@ -141,9 +141,8 @@ Edge cases:
 - **Determinism:** round start creates `Random.new(seed)` where `seed = os.time()`. All players see the same world.
 - **Cleanup:** any chunk whose top-Y is more than 500 studs below the lowest active player is destroyed to bound memory.
 - **Re-creation on demand:** cleanup is not permanent. On every tick, before cleanup, any missing chunk from the chunk containing the lowest active player up through the topmost generated chunk is re-created. Layouts are deterministic per `(seed, chunkIndex)`, so a re-created chunk is identical to the original. This is required because players drop back below cleaned-up chunks routinely: a kill-plane respawn, a missed spring landing on the spawn platform, or a mid-round join all put a player at the base, where a single bounce gains at most ~112 studs and a missing chunk is 100 studs tall. Without re-creation such a player is stuck for the rest of the round and, as the new lowest player, freezes cleanup for everyone else. Re-creation starts at the lowest player's own chunk (not 500 studs below it), so there is a hysteresis band and cleanup never destroys a chunk that was just re-created.
-
-Open implementation item:
-- `StreamingEnabled` interaction needs testing. If distant chunks aren't replicating to clients, either disable streaming or raise `StreamingTargetRadius` enough to cover 1000+ studs above the player.
+- **Streaming:** `StreamingEnabled` is pinned to false in `default.project.json` so the whole column replicates to every client; revisit if part counts grow.
+- **World ceiling:** `MAX_CHUNK_INDEX = 200` (20,000 studs) bounds pre-generation against runaway or exploited player Y.
 
 ### 4.3 SpringService (server)
 
@@ -163,6 +162,7 @@ Constants (in `Shared/Constants.luau`):
 - Table keyed by `Player.UserId`: `{ maxHeight = number, current = number }`.
 - Each Heartbeat, if `HRP.Position.Y > maxHeight`, update `maxHeight` and mark dirty.
 - Every 0.5 seconds, flush dirty entries to all clients via `PlayerHeightUpdated` (batched — do not broadcast every frame).
+- A final flush is performed when the round ends, before `RoundEnded` is fired.
 - On round end: return sorted list `{ userId, maxHeight }[]` to RoundManager.
 - On `PlayerRemoving`: remove the entry.
 - `Leaderstats` folder exposes current and max height for the native Roblox leaderboard overlay.
@@ -180,6 +180,7 @@ Receives:
 - `RoundStateChanged` → swap HUD between Waiting / Playing / Ending panels; drive the timer.
 - `PlayerHeightUpdated` → update the mini leaderboard (top N by maxHeight).
 - `RoundEnded` → show the final ranking screen for ~10 seconds.
+- Removes a player's row when they leave (`PlayerRemoving`).
 
 HUD elements (MVP):
 - Current altitude (from local HRP.Y).
@@ -192,9 +193,10 @@ HUD elements (MVP):
 ### 5.1 RemoteEvents
 
 Server → Client:
-- `RoundStateChanged(state, timeRemaining, seed)` — state transitions and timer sync.
+- `RoundStateChanged(state, timeRemaining)` — state transitions and timer sync.
 - `PlayerHeightUpdated(userId, newMaxHeight)` — batched every 0.5s.
 - `RoundEnded(rankings)` — array of `{ userId, maxHeight }`.
+- On join, the server pushes the current state, and during Playing/Ending also the current rankings, to that client only (`FireClient`).
 
 Client → Server:
 - None in MVP.
@@ -236,7 +238,7 @@ On RemoteEvent → update UI.
 ## 7. Testing Strategy
 
 ### 7.1 Local play testing (Studio)
-- **Solo:** F5 play-test for spring feel, respawn, HUD, air control.
+- **Solo:** F5 play-test shows only the spawn platform in WAITING (`MIN_PLAYERS = 2`); gameplay checks (spring feel, respawn, HUD, air control) need the 2–4 client mode.
 - **Multi-client:** Studio's "2–4 Clients" test mode for round flow, collision, leaderboard sync.
 
 ### 7.2 Unit tests (TestEZ)

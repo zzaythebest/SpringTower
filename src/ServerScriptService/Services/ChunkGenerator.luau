@@ -101,7 +101,8 @@ end
 -- `leaderY` is the highest Y among active players; `lowestY` is the lowest.
 function ChunkGenerator.tick(leaderY: number, lowestY: number)
     local topY = (topChunkIndex + 1) * Constants.CHUNK_HEIGHT
-    while leaderY >= (topY - Constants.PRE_GEN_DISTANCE) do
+    -- MAX_CHUNK_INDEX bounds this against a runaway or exploited (client-authoritative) leaderY.
+    while topChunkIndex < Constants.MAX_CHUNK_INDEX and leaderY >= (topY - Constants.PRE_GEN_DISTANCE) do
         spawnChunk(topChunkIndex + 1)
         topY = (topChunkIndex + 1) * Constants.CHUNK_HEIGHT
     end

@@ -9,6 +9,7 @@ Constants.CHUNK_HEIGHT = 100          -- studs per vertical chunk
 Constants.INITIAL_CHUNKS = 10         -- pre-generated at round start
 Constants.PRE_GEN_DISTANCE = 500      -- generate next chunk when leader reaches topY - this
 Constants.CLEANUP_DISTANCE = 500      -- destroy chunks this far below lowest player
+Constants.MAX_CHUNK_INDEX = 200       -- absolute ceiling: 20,000 studs (~2.5x what 180 s of perfect play can reach)
 Constants.SPRINGS_PER_CHUNK_MIN = 6
 Constants.SPRINGS_PER_CHUNK_MAX = 10
 Constants.SPAWN_RANGE_XZ = 25         -- springs placed within [-N, +N] on X and Z (a 50x50 column)

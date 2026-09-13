@@ -66,9 +66,21 @@ local function enterPlaying()
     broadcastState()
 end
 
+-- Broadcast every max that improved since the last flush and mirror it into
+-- leaderstats. Main.server calls this on the HEIGHT_FLUSH_INTERVAL cadence;
+-- enterEnding calls it once more so a max set in the final interval reaches
+-- the "Max:" label and leaderstats, not only the RoundEnded results board.
+local function flushHeights()
+    for userId, maxH in ScoreTracker.flushDirty() do
+        RemoteEvents.PlayerHeightUpdated:FireAllClients(userId, maxH)
+        RoundManager.updateLeaderstats(userId, maxH)
+    end
+end
+
 local function enterEnding()
     state = "Ending"
     stateEndsAt = os.clock() + Constants.ROUND_ENDING_SECONDS
+    flushHeights()
     local rankings = ScoreTracker.getRankings()
     RemoteEvents.RoundEnded:FireAllClients(rankings)
     broadcastState()
@@ -106,7 +118,14 @@ local function onPlayerAdded(player: Player)
     -- OnClientEvent is connected, so firing from PlayerAdded is safe.
     RemoteEvents.RoundStateChanged:FireClient(player, state, timeRemaining())
     if state == "Playing" then
+        -- Seed the joiner's board with every current max: flushDirty only resends
+        -- entries that improved, so an unchanging player would never appear otherwise.
+        for _, r in ScoreTracker.getRankings() do
+            RemoteEvents.PlayerHeightUpdated:FireClient(player, r.userId, r.maxHeight)
+        end
         ScoreTracker.register(player.UserId, Constants.SPAWN_BASE_Y)
+    elseif state == "Ending" then
+        RemoteEvents.RoundEnded:FireClient(player, ScoreTracker.getRankings())
     end
 end
 
@@ -114,8 +133,8 @@ local function onPlayerRemoving(player: Player)
     ScoreTracker.unregister(player.UserId)
 end
 
--- Exposed so Main.server can push height updates into leaderstats without
--- coupling it to ScoreTracker internals.
+-- Public so height updates can reach leaderstats without coupling the caller
+-- to ScoreTracker internals; flushHeights is the only caller in the MVP.
 function RoundManager.updateLeaderstats(userId: number, maxHeight: number)
     local player = Players:GetPlayerByUserId(userId)
     if not player then return end
@@ -126,6 +145,8 @@ function RoundManager.updateLeaderstats(userId: number, maxHeight: number)
         maxH.Value = math.floor(maxHeight)
     end
 end
+
+RoundManager.flushHeights = flushHeights
 
 function RoundManager.getState(): State
     return state

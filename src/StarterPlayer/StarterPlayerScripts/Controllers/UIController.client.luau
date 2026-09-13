@@ -105,6 +105,16 @@ RemoteEvents.RoundEnded.OnClientEvent:Connect(function(finalRankings: {{userId: 
     refreshBoard()
 end)
 
+Players.PlayerRemoving:Connect(function(player: Player)
+    for i, entry in rankings do
+        if entry.userId == player.UserId then
+            table.remove(rankings, i)
+            break
+        end
+    end
+    refreshBoard()
+end)
+
 -- ---------- Per-frame UI refresh ----------
 
 RunService.RenderStepped:Connect(function(dt: number)

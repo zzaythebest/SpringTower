@@ -23,11 +23,14 @@ rojo serve
 Then in Studio:
 1. Open a blank baseplate.
 2. Plugins tab → Rojo → Connect.
-3. Edit files in `src/` and changes sync live into Studio.
+3. Accept the Rojo confirmation dialog: it removes the template Baseplate, SpawnLocation and Lighting effects so the synced scene matches the repository.
+4. Edit files in `src/` and changes sync live into Studio.
 
 ## Play test
 
 Press **Play** (F5) in Studio. For multi-client testing, Test tab → Clients and Servers → set to 2+ and Start.
+
+Solo Play (F5) only shows the spawn platform and WAITING FOR PLAYERS — rounds need at least 2 players (`MIN_PLAYERS`). Use Test → Clients and Servers → 2+ players to see springs and play a round; the server window's Output should also show `[TestEZ] all N tests passed`.
 
 ## Layout
 

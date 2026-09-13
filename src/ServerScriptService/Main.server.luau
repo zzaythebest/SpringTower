@@ -5,7 +5,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Constants = require(ReplicatedStorage.Shared.Constants)
-local RemoteEvents = require(ReplicatedStorage.Shared.RemoteEvents)
 local ScoreTracker = require(ServerScriptService.Services.ScoreTracker)
 local ChunkGenerator = require(ServerScriptService.Services.ChunkGenerator)
 local RoundManager = require(ServerScriptService.Services.RoundManager)
@@ -67,10 +66,6 @@ RunService.Heartbeat:Connect(function()
     local now = os.clock()
     if now - lastFlushAt >= Constants.HEIGHT_FLUSH_INTERVAL then
         lastFlushAt = now
-        local dirty = ScoreTracker.flushDirty()
-        for userId, maxH in dirty do
-            RemoteEvents.PlayerHeightUpdated:FireAllClients(userId, maxH)
-            RoundManager.updateLeaderstats(userId, maxH)
-        end
+        RoundManager.flushHeights()
     end
 end)
