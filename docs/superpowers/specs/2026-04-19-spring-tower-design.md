@@ -134,14 +134,15 @@ Edge cases:
 - **Chunk height:** `CHUNK_HEIGHT = 100 studs` (Y axis).
 - **Pre-generation distance:** when any player's `maxHeight` reaches `topChunkY - 500`, generate the next chunk. This keeps ~500 studs of content visible above the leader at all times (preserves the "sky reaching into space" feeling).
 - **Initial generation:** on round start, pre-build 10 chunks (1000 studs) so players see a long vertical path from frame one.
-- **Springs per chunk:** random 3–6.
-- **Horizontal spawn range:** X and Z ∈ [-50, 50] studs, random per spring.
+- **Springs per chunk:** random 6–10.
+- **Horizontal spawn range:** X and Z ∈ [-25, 25] studs, random per spring.
+- **Starter springs:** a fixed ring of 4 basic springs at radius 12 studs around the spawn point, resting on the platform (Y = 1), created at round start so a first bounce is always reachable; never subject to cleanup.
 - **Spring visual:** oversized Parts with `Material.Neon` so they read well from far away. (Color gradient by altitude is a post-MVP nice-to-have.)
 - **Determinism:** round start creates `Random.new(seed)` where `seed = os.time()`. All players see the same world.
 - **Cleanup:** any chunk whose top-Y is more than 500 studs below the lowest active player is destroyed to bound memory.
-
-Open implementation item:
-- `StreamingEnabled` interaction needs testing. If distant chunks aren't replicating to clients, either disable streaming or raise `StreamingTargetRadius` enough to cover 1000+ studs above the player.
+- **Re-creation on demand:** cleanup is not permanent. On every tick, before cleanup, any missing chunk from the chunk containing the lowest active player up through the topmost generated chunk is re-created. Layouts are deterministic per `(seed, chunkIndex)`, so a re-created chunk is identical to the original. This is required because players drop back below cleaned-up chunks routinely: a kill-plane respawn, a missed spring landing on the spawn platform, or a mid-round join all put a player at the base, where a single bounce gains at most ~112 studs and a missing chunk is 100 studs tall. Without re-creation such a player is stuck for the rest of the round and, as the new lowest player, freezes cleanup for everyone else. Re-creation starts at the lowest player's own chunk (not 500 studs below it), so there is a hysteresis band and cleanup never destroys a chunk that was just re-created.
+- **Streaming:** `StreamingEnabled` is pinned to false in `default.project.json` so the whole column replicates to every client; revisit if part counts grow.
+- **World ceiling:** `MAX_CHUNK_INDEX = 200` (20,000 studs) bounds pre-generation against runaway or exploited player Y.
 
 ### 4.3 SpringService (server)
 
@@ -153,7 +154,7 @@ Open implementation item:
   4. Per-player debounce: reject if `now - lastTouch[player] < 0.3s`.
 
 Constants (in `Shared/Constants.luau`):
-- `SPRING_POWER = 150` (initial tuning; adjust in playtest).
+- `SPRING_POWER = 175` (initial tuning; adjust in playtest).
 - `WORKSPACE_GRAVITY = 100` (softened for airtime feel).
 
 ### 4.4 ScoreTracker (server)
@@ -161,6 +162,7 @@ Constants (in `Shared/Constants.luau`):
 - Table keyed by `Player.UserId`: `{ maxHeight = number, current = number }`.
 - Each Heartbeat, if `HRP.Position.Y > maxHeight`, update `maxHeight` and mark dirty.
 - Every 0.5 seconds, flush dirty entries to all clients via `PlayerHeightUpdated` (batched — do not broadcast every frame).
+- A final flush is performed when the round ends, before `RoundEnded` is fired.
 - On round end: return sorted list `{ userId, maxHeight }[]` to RoundManager.
 - On `PlayerRemoving`: remove the entry.
 - `Leaderstats` folder exposes current and max height for the native Roblox leaderboard overlay.
@@ -178,6 +180,7 @@ Receives:
 - `RoundStateChanged` → swap HUD between Waiting / Playing / Ending panels; drive the timer.
 - `PlayerHeightUpdated` → update the mini leaderboard (top N by maxHeight).
 - `RoundEnded` → show the final ranking screen for ~10 seconds.
+- Removes a player's row when they leave (`PlayerRemoving`).
 
 HUD elements (MVP):
 - Current altitude (from local HRP.Y).
@@ -190,9 +193,10 @@ HUD elements (MVP):
 ### 5.1 RemoteEvents
 
 Server → Client:
-- `RoundStateChanged(state, timeRemaining, seed)` — state transitions and timer sync.
+- `RoundStateChanged(state, timeRemaining)` — state transitions and timer sync.
 - `PlayerHeightUpdated(userId, newMaxHeight)` — batched every 0.5s.
 - `RoundEnded(rankings)` — array of `{ userId, maxHeight }`.
+- On join, the server pushes the current state, and during Playing/Ending also the current rankings, to that client only (`FireClient`).
 
 Client → Server:
 - None in MVP.
@@ -234,7 +238,7 @@ On RemoteEvent → update UI.
 ## 7. Testing Strategy
 
 ### 7.1 Local play testing (Studio)
-- **Solo:** F5 play-test for spring feel, respawn, HUD, air control.
+- **Solo:** F5 play-test shows only the spawn platform in WAITING (`MIN_PLAYERS = 2`); gameplay checks (spring feel, respawn, HUD, air control) need the 2–4 client mode.
 - **Multi-client:** Studio's "2–4 Clients" test mode for round flow, collision, leaderboard sync.
 
 ### 7.2 Unit tests (TestEZ)
@@ -282,3 +286,10 @@ The MVP is considered done when:
 2. Two or more players in the same round see a consistent world and consistent scores.
 3. Vertical ascent continues indefinitely with visible content ~500 studs above the leader at all times.
 4. The entire pipeline — Rojo project, Luau sources, Studio world, publishable place file — is reproducible from the Git repository.
+
+## 10. Playability tuning (2026-09-13)
+
+A Monte-Carlo reachability analysis of the originally committed constants (gravity 100, `SPRING_POWER = 150` → bounce apex 112.5 studs and 3.0 s flight, air control 16 × 0.4 = 6.4 studs/s → ~19 studs of horizontal steering per bounce, spring disk radius 3, jump height ~12.5 studs, springs per chunk 3–6, spawn range ±50) showed the level was unplayable as configured: from the 80×80 spawn platform a jump-reachable spring existed in only ~37% of rounds, from a random spring a higher reachable spring existed only ~36% of the time, and a path from the platform to Y = 1000 existed in ~0% of rounds.
+With springs per chunk 6–10, spawn range ±25 and `SPRING_POWER = 175` (apex ~153 studs, 3.5 s flight), plus a guaranteed ring of 4 starter springs on the platform, a path to Y = 1000 exists in 100% of rounds, a naive always-take-the-highest strategy reaches it in ~92%, and ~1% of springs are dead ends (so reading paths still matters).
+The simulation assumes perfect steering, so real play is harder; the MVP errs generous.
+These values are initial; re-tune after the first multi-client playtest.

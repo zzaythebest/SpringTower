@@ -1,0 +1,29 @@
+{
+  "className": "Model",
+  "children": [
+    {
+      "className": "Part",
+      "name": "Platform",
+      "properties": {
+        "Size": { "Vector3": [80, 4, 80] },
+        "CFrame": { "CFrame": { "position": [0, -2, 0], "orientation": [[1, 0, 0], [0, 1, 0], [0, 0, 1]] } },
+        "Anchored": true,
+        "Material": "Glass",
+        "Color": { "Color3": [0.85, 0.95, 1.0] },
+        "Transparency": 0.35
+      }
+    },
+    {
+      "className": "SpawnLocation",
+      "name": "SpawnPoint",
+      "properties": {
+        "Size": { "Vector3": [6, 1, 6] },
+        "CFrame": { "CFrame": { "position": [0, 0.5, 0], "orientation": [[1, 0, 0], [0, 1, 0], [0, 0, 1]] } },
+        "Anchored": true,
+        "Transparency": 1,
+        "CanCollide": false,
+        "Enabled": true
+      }
+    }
+  ]
+}

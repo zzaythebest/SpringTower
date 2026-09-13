@@ -246,12 +246,17 @@ Constants.CHUNK_HEIGHT = 100          -- studs per vertical chunk
 Constants.INITIAL_CHUNKS = 10         -- pre-generated at round start
 Constants.PRE_GEN_DISTANCE = 500      -- generate next chunk when leader reaches topY - this
 Constants.CLEANUP_DISTANCE = 500      -- destroy chunks this far below lowest player
-Constants.SPRINGS_PER_CHUNK_MIN = 3
-Constants.SPRINGS_PER_CHUNK_MAX = 6
-Constants.SPAWN_RANGE_XZ = 50         -- springs placed within [-N, +N] on X and Z
+Constants.SPRINGS_PER_CHUNK_MIN = 6
+Constants.SPRINGS_PER_CHUNK_MAX = 10
+Constants.SPAWN_RANGE_XZ = 25         -- springs placed within [-N, +N] on X and Z (a 50x50 column)
+
+-- Starter springs: a fixed ring on the spawn platform so a first bounce is always reachable
+Constants.STARTER_SPRING_COUNT = 4
+Constants.STARTER_SPRING_RADIUS = 12  -- studs from the spawn point
+Constants.STARTER_SPRING_Y = 1        -- disk centre; the 2-stud-thick spring sits on the platform top (Y = 0)
 
 -- Spring physics
-Constants.SPRING_POWER = 150          -- upward velocity applied on touch
+Constants.SPRING_POWER = 175          -- upward velocity applied on touch (apex ~153 studs at gravity 100)
 Constants.SPRING_HORIZONTAL_DAMP = 0.3 -- retain 30% of incoming horizontal velocity
 Constants.SPRING_DEBOUNCE_SECONDS = 0.3 -- per-player cooldown per spring
 
@@ -288,7 +293,7 @@ git commit -m "feat: add shared Constants module"
 
 ## Task 4: RemoteEvents module
 
-Idempotent RemoteEvent creation in ReplicatedStorage, exposed as a typed table for use by server and client. Idempotence matters because this module may be required from multiple scripts.
+Idempotent RemoteEvent creation in ReplicatedStorage, exposed as a typed table for use by server and client. Idempotence matters because this module may be required from multiple server scripts. The client must never create the events itself: a client-created RemoteEvent is local-only and never receives server fires, so on the client the module waits for the server-created instance to replicate instead.
 
 **Files:**
 - Create: `src/ReplicatedStorage/Shared/RemoteEvents.luau`
@@ -299,8 +304,18 @@ Create file `src/ReplicatedStorage/Shared/RemoteEvents.luau`:
 ```luau
 --!strict
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
+-- Server: create the RemoteEvent if it does not already exist (idempotent across
+-- server scripts). Client: never create one -- a client-made RemoteEvent is local
+-- only and would never receive server fires -- instead wait for the server-created
+-- instance to replicate (one-time yield at module init).
 local function ensure(name: string): RemoteEvent
+    if RunService:IsClient() then
+        local replicated = ReplicatedStorage:WaitForChild(name)
+        assert(replicated:IsA("RemoteEvent"), `ReplicatedStorage.{name} is not a RemoteEvent`)
+        return replicated
+    end
     local existing = ReplicatedStorage:FindFirstChild(name)
     if existing and existing:IsA("RemoteEvent") then
         return existing
@@ -803,10 +818,13 @@ function SpringService.register(spring: Part)
     spring.Touched:Connect(function(hit)
         handleTouch(spring, hit)
     end)
-    spring.AncestryChanged:Connect(function(_, parent)
-        if parent == nil then
-            lastTouchAt[spring] = nil
-        end
+    -- Destroying fires under both Immediate and Deferred SignalBehavior (an
+    -- AncestryChanged handler is dropped under Deferred because Destroy()
+    -- disconnects it before the deferred handler runs). It also fires when an
+    -- ancestor (the chunk folder) is destroyed, which is how springs leave the
+    -- tree here.
+    spring.Destroying:Connect(function()
+        lastTouchAt[spring] = nil
     end)
 end
 
@@ -828,7 +846,9 @@ git commit -m "feat: add SpringService with per-spring per-player debounce"
 
 ## Task 10: ChunkGenerator (Roblox integration)
 
-Uses `ChunkLayout` to compute positions, then spawns actual spring Parts via `BasicSpring.create`, parents them under a per-chunk Folder in Workspace, and registers with `SpringService`. Handles pre-gen trigger, initial batch, and cleanup.
+Uses `ChunkLayout` to compute positions, then spawns actual spring Parts via `BasicSpring.create`, parents them under a per-chunk Folder in Workspace, and registers with `SpringService`. Handles pre-gen trigger, initial batch, on-demand re-creation, and cleanup.
+
+Cleanup destroys chunks more than `CLEANUP_DISTANCE` below the lowest player. Because a player can drop back below cleaned-up chunks (kill-plane respawn to the base, landing on the spawn platform after a missed spring, or joining mid-round), `tick` must also re-create every missing chunk from the chunk containing `lowestY` up through `topChunkIndex` before running cleanup. `spawnChunk` is idempotent and `ChunkLayout` is deterministic per `(seed, index)`, so a re-created chunk is identical to the original; starting at the chunk containing `lowestY` (not `lowestY - CLEANUP_DISTANCE`) leaves a hysteresis band so cleanup and re-creation never touch the same chunk. Without this, once every player has been above `CLEANUP_DISTANCE + CHUNK_HEIGHT` at the same time, chunk 0 is gone and anyone at the base has no spring within reach (one bounce gains at most `SPRING_POWER^2 / (2 * gravity)` = 112.5 studs); they would be stuck for the rest of the round and, as the new lowest player, would also freeze cleanup for everyone else.
 
 **Files:**
 - Create: `src/ServerScriptService/Services/ChunkGenerator.luau`
@@ -917,6 +937,25 @@ function ChunkGenerator.tick(leaderY: number, lowestY: number)
     while leaderY >= (topY - Constants.PRE_GEN_DISTANCE) do
         spawnChunk(topChunkIndex + 1)
         topY = (topChunkIndex + 1) * Constants.CHUNK_HEIGHT
+    end
+
+    -- Re-create any chunk that cleanup previously destroyed between the lowest
+    -- player and the top generated chunk. Without this, a player who respawns
+    -- at the base after a fall, or who joins mid-round, has no spring within
+    -- reach once the pack has climbed past CLEANUP_DISTANCE (a bounce gains at
+    -- most ~112 studs; a missing chunk is 100 studs tall), and as the new
+    -- lowest player they would also freeze cleanup for everyone else.
+    -- spawnChunk is idempotent and ChunkLayout is deterministic per
+    -- (seed, index), so a re-created chunk is identical to the original.
+    -- Restoring the whole range up to topChunkIndex (rather than only
+    -- PRE_GEN_DISTANCE above the lowest player) keeps content above every
+    -- player, so a leader who climbs back up is never capped by the progress
+    -- of whoever is lowest. Starting at the chunk containing lowestY, not at
+    -- lowestY - CLEANUP_DISTANCE, leaves a hysteresis band so re-creation and
+    -- cleanup never fight over the same chunk.
+    local lowIdx = math.max(0, math.floor(lowestY / Constants.CHUNK_HEIGHT))
+    for i = lowIdx, topChunkIndex do
+        spawnChunk(i)
     end
 
     local cleanupThresholdY = lowestY - Constants.CLEANUP_DISTANCE
