@@ -52,12 +52,38 @@ local function destroyChunk(chunkIndex: number)
     end
 end
 
+-- A fixed ring of springs resting on the spawn platform so a first bounce is
+-- always within reach. These are not entries in activeChunks, so tick()
+-- cleanup never touches them; reset() destroys worldRoot, which removes them
+-- between rounds.
+local function spawnStarterSprings()
+    local root = ensureWorldRoot()
+    local folder = Instance.new("Folder")
+    folder.Name = "StarterSprings"
+    folder.Parent = root
+
+    local count = Constants.STARTER_SPRING_COUNT
+    local radius = Constants.STARTER_SPRING_RADIUS
+    for k = 0, count - 1 do
+        local angle = k * (2 * math.pi / count)
+        local position = Vector3.new(
+            radius * math.cos(angle),
+            Constants.SPAWN_BASE_Y + Constants.STARTER_SPRING_Y,
+            radius * math.sin(angle)
+        )
+        local spring = BasicSpring.create(position)
+        spring.Parent = folder
+        SpringService.register(spring)
+    end
+end
+
 function ChunkGenerator.startRound(seed: number)
     ChunkGenerator.reset()
     currentSeed = seed
     for i = 0, Constants.INITIAL_CHUNKS - 1 do
         spawnChunk(i)
     end
+    spawnStarterSprings()
 end
 
 function ChunkGenerator.reset()

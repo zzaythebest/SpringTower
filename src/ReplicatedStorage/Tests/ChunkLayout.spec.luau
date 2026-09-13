@@ -22,11 +22,12 @@ return function()
             expect(a[1].Y == b[1].Y).to.equal(false)
         end)
 
-        it("places between 3 and 6 springs per chunk inclusive", function()
+        it("places between SPRINGS_PER_CHUNK_MIN and SPRINGS_PER_CHUNK_MAX springs per chunk inclusive", function()
+            local Constants = require(ReplicatedStorage.Shared.Constants)
             for idx = 0, 19 do
                 local layout = ChunkLayout.generate(42, idx)
-                expect(#layout >= 3).to.equal(true)
-                expect(#layout <= 6).to.equal(true)
+                expect(#layout >= Constants.SPRINGS_PER_CHUNK_MIN).to.equal(true)
+                expect(#layout <= Constants.SPRINGS_PER_CHUNK_MAX).to.equal(true)
             end
         end)
 

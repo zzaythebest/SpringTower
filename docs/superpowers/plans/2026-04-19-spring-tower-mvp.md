@@ -246,12 +246,17 @@ Constants.CHUNK_HEIGHT = 100          -- studs per vertical chunk
 Constants.INITIAL_CHUNKS = 10         -- pre-generated at round start
 Constants.PRE_GEN_DISTANCE = 500      -- generate next chunk when leader reaches topY - this
 Constants.CLEANUP_DISTANCE = 500      -- destroy chunks this far below lowest player
-Constants.SPRINGS_PER_CHUNK_MIN = 3
-Constants.SPRINGS_PER_CHUNK_MAX = 6
-Constants.SPAWN_RANGE_XZ = 50         -- springs placed within [-N, +N] on X and Z
+Constants.SPRINGS_PER_CHUNK_MIN = 6
+Constants.SPRINGS_PER_CHUNK_MAX = 10
+Constants.SPAWN_RANGE_XZ = 25         -- springs placed within [-N, +N] on X and Z (a 50x50 column)
+
+-- Starter springs: a fixed ring on the spawn platform so a first bounce is always reachable
+Constants.STARTER_SPRING_COUNT = 4
+Constants.STARTER_SPRING_RADIUS = 12  -- studs from the spawn point
+Constants.STARTER_SPRING_Y = 1        -- disk centre; the 2-stud-thick spring sits on the platform top (Y = 0)
 
 -- Spring physics
-Constants.SPRING_POWER = 150          -- upward velocity applied on touch
+Constants.SPRING_POWER = 175          -- upward velocity applied on touch (apex ~153 studs at gravity 100)
 Constants.SPRING_HORIZONTAL_DAMP = 0.3 -- retain 30% of incoming horizontal velocity
 Constants.SPRING_DEBOUNCE_SECONDS = 0.3 -- per-player cooldown per spring
 
